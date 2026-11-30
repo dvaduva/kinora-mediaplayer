@@ -571,6 +571,9 @@ export interface AppSettings {
   metadataLanguage: "en" | "ro";
   bindHost: string;
   tokenRequired: boolean;
+  /** KINORA_HOST / KINORA_ACCESS_KEY fix these, so the Settings page cannot change them. */
+  hostFromEnv: boolean;
+  tokenFromEnv: boolean;
   ffmpeg: boolean;
   ffprobe: boolean;
   subtitleLanguage: string;

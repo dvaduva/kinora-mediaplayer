@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 export const repoRoot = path.resolve(here, "../../..");
-export const dataDir = path.join(repoRoot, "data");
+/** KINORA_DATA_DIR moves the database and caches, e.g. to a mounted volume in a container. */
+export const dataDir = process.env.KINORA_DATA_DIR?.trim() ? path.resolve(process.env.KINORA_DATA_DIR.trim()) : path.join(repoRoot, "data");
 export const dbPath = path.join(dataDir, "kinora.db");
 
 export function ensureDataDirs() {

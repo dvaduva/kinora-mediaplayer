@@ -28,6 +28,22 @@ export function setSetting(key: string, value: string | null) {
     .run();
 }
 
+/** Settings the environment fixes (in a container they must be known before the UI can be reached). */
+export function envOverride(key: "bindHost" | "accessToken", env: NodeJS.ProcessEnv = process.env): string | null {
+  const value = key === "bindHost" ? env.KINORA_HOST : env.KINORA_ACCESS_KEY;
+  return value?.trim() ? value.trim() : null;
+}
+
+/** Address the server listens on: KINORA_HOST, then the saved setting, then loopback. */
+export function bindHost(): string {
+  return envOverride("bindHost") ?? getSetting("bindHost") ?? "127.0.0.1";
+}
+
+/** Owner access key: KINORA_ACCESS_KEY, then the saved setting. */
+export function accessToken(): string | null {
+  return envOverride("accessToken") ?? getSetting("accessToken");
+}
+
 export function getProfile() {
   seedProfile();
   const profile = db.select().from(profiles).where(eq(profiles.id, PROFILE_ID)).get();

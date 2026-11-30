@@ -28,6 +28,14 @@ pnpm start
 
 Server, UI and API on <http://127.0.0.1:3001> (TV UI at `/tv/`). Set `PORT` to change the port.
 
+## Docker / NAS
+
+```bash
+docker compose up -d   # edit the key and media folders in docker-compose.yml first
+```
+
+Image `ghcr.io/dvaduva/kinora` (amd64 and arm64). QNAP steps and the environment variables: [docker.md](docker.md).
+
 ## Tizen TV app
 
 Connect to the TV (Developer Mode on), then build, sign, install and launch:

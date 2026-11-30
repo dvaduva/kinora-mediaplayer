@@ -11,7 +11,7 @@ import { prepareUpcoming, repairMissing, syncAutoChannels, topUpChannels } from 
 import { refreshDueSources } from "./livetv/iptv.js";
 import { clearRelayCache, stopAllRelays, sweepRelays } from "./livetv/relay.js";
 import { announce, stopAnnouncing } from "./mdns.js";
-import { getSetting, isLocalHost, seedMetadataLanguage, seedProfile, transcodeCacheGb } from "./settings.js";
+import { accessToken, bindHost, isLocalHost, seedMetadataLanguage, seedProfile, transcodeCacheGb } from "./settings.js";
 
 // Windows often tries IPv6 first; TMDB connects hang until undici's default 10s timeout.
 dns.setDefaultResultOrder("ipv4first");
@@ -31,9 +31,9 @@ setTranscodeCacheLimit(gigabytes(transcodeCacheGb()));
 pruneTranscodes();
 setInterval(() => pruneTranscodes(), 60 * 60 * 1000).unref();
 
-const host = getSetting("bindHost") ?? "127.0.0.1";
-if (!isLocalHost(host) && !getSetting("accessToken")) {
-  console.error("Kinora will not listen beyond localhost without an access token.");
+const host = bindHost();
+if (!isLocalHost(host) && !accessToken()) {
+  console.error("Kinora will not listen beyond localhost without an access key (set one in Settings, or KINORA_ACCESS_KEY).");
   process.exit(1);
 }
 

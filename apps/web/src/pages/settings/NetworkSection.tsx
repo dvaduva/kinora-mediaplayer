@@ -33,9 +33,9 @@ export function NetworkSection({ settings, reload, onDirty }: SectionProps) {
         <div className="settings-row">
           <label className="field">
             {t.bind}
-            <input value={bindHost} onChange={(event) => setBindHost(event.target.value)} spellCheck={false} />
+            <input value={bindHost} onChange={(event) => setBindHost(event.target.value)} spellCheck={false} disabled={settings.hostFromEnv} />
           </label>
-          <p className="field-help">{t.bindHelp}</p>
+          <p className="field-help">{settings.hostFromEnv ? t.hostFromEnv : t.bindHelp}</p>
         </div>
         <div className="settings-row">
           <label className="field">
@@ -43,9 +43,11 @@ export function NetworkSection({ settings, reload, onDirty }: SectionProps) {
               {t.access}
               {settings.tokenRequired ? <Status tone="ok">{t.keySet}</Status> : null}
             </span>
-            <input value={access} onChange={(event) => setAccess(event.target.value)} type="password" autoComplete="new-password" />
+            <input value={access} onChange={(event) => setAccess(event.target.value)} type="password" autoComplete="new-password" disabled={settings.tokenFromEnv} />
           </label>
-          <p className="field-help">{t.accessHelp}{settings.tokenRequired ? ` ${t.keyKeepHint}` : ""}</p>
+          <p className="field-help">
+            {settings.tokenFromEnv ? t.keyFromEnv : `${t.accessHelp}${settings.tokenRequired ? ` ${t.keyKeepHint}` : ""}`}
+          </p>
         </div>
         <SaveRow t={t} dirty={dirty} state={save.state} />
       </form>

@@ -1,0 +1,24 @@
+# Kinora in a container (e.g. QNAP Container Station → Applications → Create). See docs/docker.md.
+# Replace the paths on the left of each volume with your own folders, and set a long access key.
+services:
+  kinora:
+    image: ghcr.io/dvaduva/kinora:latest
+    # build: .   # to build from source instead (slow on a NAS), clone the repo and uncomment this line
+    container_name: kinora
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      KINORA_ACCESS_KEY: "change-me-to-a-long-random-key"
+      # mDNS does not cross the container's bridge network; TVs find the server by scanning the subnet instead.
+      KINORA_MDNS: "0"
+      TZ: Europe/Bucharest
+      # KINORA_VIDEO_ENCODER: libx264
+      # KINORA_ALLOWED_ORIGINS: https://media.home
+    volumes:
+      # Database, posters and the conversion cache (can grow to the limit set in Settings, 30 GB by default).
+      - /share/Container/kinora:/data
+      # Media, read-only. In Settings → Libraries add the paths on the right (/media/...).
+      - /share/Multimedia/Movies:/media/movies:ro
+      - /share/Multimedia/Series:/media/series:ro
+      - /share/Multimedia/Music:/media/music:ro

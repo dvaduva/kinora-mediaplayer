@@ -78,6 +78,9 @@ Most settings are made on the **Settings** page and stored in the database. A fe
 | `KINORA_VIDEO_ENCODER` | `libx264` | H.264 encoder used for transcoding, e.g. `h264_nvenc` (NVIDIA), `h264_qsv` (Intel), `h264_amf` (AMD) |
 | `KINORA_IPTV_MAX_STREAMS` | `4` | maximum number of IPTV relays running at once |
 | `KINORA_MDNS` | on | `0` turns off the `_kinora._tcp` mDNS announcement (made only when listening beyond localhost) |
+| `KINORA_HOST` | – | listen address; overrides **Settings → Network** (used by the Docker image) |
+| `KINORA_ACCESS_KEY` | – | owner access key; overrides the one saved in Settings |
+| `KINORA_DATA_DIR` | `data/` | database and caches folder |
 
 ### Network access
 
@@ -91,7 +94,7 @@ The server refuses to start on an external address without an access key. The ke
 
 TVs do not need the key: they **pair** instead (see [TV interface](#tv-interface)) and get a token of their own, listed under **Settings → Devices**, where it can be renamed or revoked. A device token can browse, play and match titles, but not change settings, libraries or other devices.
 
-To keep the server running when nobody is logged in, see [docs/server-service.md](docs/server-service.md) (Windows service and systemd).
+To keep the server running when nobody is logged in, see [docs/server-service.md](docs/server-service.md) (Windows service and systemd). To run it in Docker, on a QNAP or another NAS, see [docs/docker.md](docs/docker.md).
 
 Built-in protections:
 - The API accepts browser requests only from the page served by Kinora, from the Vite dev server or from `KINORA_ALLOWED_ORIGINS`. Other sites get `403`.
@@ -269,4 +272,5 @@ The tag starts `.github/workflows/release.yml`: it checks that the tag matches t
 
 - [docs/smart-tv.md](docs/smart-tv.md): Smart TV apps (Tizen, webOS, Android TV), architecture and phased plan
 - [docs/server-service.md](docs/server-service.md): running the server as a Windows service or a systemd unit
+- [docs/docker.md](docs/docker.md): the Docker image, and installing it on a QNAP NAS with Container Station
 - [docs/live-tv-plan.md](docs/live-tv-plan.md): Live TV (virtual channels, IPTV, EPG), plan and implementation notes

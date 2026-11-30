@@ -37,7 +37,7 @@ import { cachedImageFile, downloadTmdbImage, isTmdbImagePath, tmdbCdnUrl } from 
 import { searchReleases } from "./metadata/musicbrainz.js";
 import { albumClips } from "./metadata/clips.js";
 import { fetchMovie, fetchPerson, fetchSeries, searchMovieCandidates, searchSeriesCandidates, TmdbNotConfiguredError, TmdbUnreachableError } from "./metadata/tmdb.js";
-import { repoRoot } from "./paths.js";
+import { dataDir, repoRoot } from "./paths.js";
 import { changeMovieList, createMovieList, deleteMovieList, ListError, listMovieLists, movieListDetail, renameMovieList } from "./movieLists.js";
 import { EditError, movieArtwork, movieRatings, movieReviewList, saveOwnReview, updateMovie } from "./movieExtras.js";
 import { contentTypeFor } from "./playback/plan.js";
@@ -56,7 +56,7 @@ import {
 import { tools } from "./process.js";
 import { browse, BrowseError } from "./browse.js";
 import { createLibrary, deleteLibrary, matchAlbum, matchMovie, matchSeries, refreshAllMetadata, startScan } from "./scan.js";
-import { getProfile, getSetting, isLocalHost, metadataLanguage, PROFILE_ID, setSetting, tokenHint, transcodeCacheGb } from "./settings.js";
+import { accessToken, bindHost as currentBindHost, envOverride, getProfile, getSetting, isLocalHost, metadataLanguage, PROFILE_ID, setSetting, tokenHint, transcodeCacheGb } from "./settings.js";
 import { isMetadataLanguage } from "./metadata/language.js";
 import { profiles } from "./db/schema.js";
 import { isAllowedHost, isAllowedOrigin, isDeviceForbidden, presentedTokens, redactUrl, routeAccess, trustedOrigins } from "./security.js";
@@ -154,7 +154,7 @@ export async function buildApp(options: { bindHost?: string; logger?: boolean } 
       query: request.query,
       cookie: request.cookies.kinora_token,
     });
-    const configured = getSetting("accessToken");
+    const configured = accessToken();
     if (configured && tokens.some((token) => sameToken(token, configured))) return;
     const deviceTokens = tokens.filter(isDeviceToken);
     for (const token of deviceTokens) {
@@ -177,14 +177,14 @@ export async function buildApp(options: { bindHost?: string; logger?: boolean } 
   app.get("/api/setup", async () => {
     refreshTools();
     return {
-      tokenRequired: Boolean(getSetting("accessToken")),
+      tokenRequired: Boolean(accessToken()),
       ffmpeg: tools.ffmpeg,
       ffprobe: tools.ffprobe,
     };
   });
 
   app.post("/api/session", async (request, reply) => {
-    const configured = getSetting("accessToken");
+    const configured = accessToken();
     const token = String(asRecord(request.body).token ?? "");
     // A paired device on the same origin gets the cookie too, so <video src> works without the token in the URL.
     if (isDeviceToken(token)) {
@@ -205,8 +205,10 @@ export async function buildApp(options: { bindHost?: string; logger?: boolean } 
       omdbConfigured: Boolean(getSetting("omdbApiKey")),
       omdbHint: tokenHint(getSetting("omdbApiKey")),
       metadataLanguage: metadataLanguage(),
-      bindHost: getSetting("bindHost") ?? "127.0.0.1",
-      tokenRequired: Boolean(getSetting("accessToken")),
+      bindHost: currentBindHost(),
+      hostFromEnv: Boolean(envOverride("bindHost")),
+      tokenFromEnv: Boolean(envOverride("accessToken")),
+      tokenRequired: Boolean(accessToken()),
       ffmpeg: tools.ffmpeg,
       ffprobe: tools.ffprobe,
       subtitleLanguage: getProfile().subtitleLanguage,
@@ -239,7 +241,7 @@ export async function buildApp(options: { bindHost?: string; logger?: boolean } 
     }
     if (typeof body.bindHost === "string" && body.bindHost.trim()) {
       const host = body.bindHost.trim();
-      const token = typeof body.accessToken === "string" && body.accessToken.trim() ? body.accessToken.trim() : getSetting("accessToken");
+      const token = typeof body.accessToken === "string" && body.accessToken.trim() ? body.accessToken.trim() : accessToken();
       if (!isLocalHost(host) && !token) return reply.code(400).send({ error: "token_required" });
       setSetting("bindHost", host);
     }
@@ -815,7 +817,7 @@ export async function buildApp(options: { bindHost?: string; logger?: boolean } 
   app.get("/api/covers/:name", async (request, reply) => {
     const name = (request.params as { name: string }).name;
     if (!/^[\w.-]+$/.test(name)) return reply.code(400).send({ error: "bad_path" });
-    const file = path.join(repoRoot, "data", "cache", "covers", name);
+    const file = path.join(dataDir, "cache", "covers", name);
     if (!fs.existsSync(file)) return reply.code(404).send({ error: "not_found" });
     reply.type(name.endsWith(".png") ? "image/png" : "image/jpeg");
     return reply.send(fs.createReadStream(file));
