@@ -28,8 +28,14 @@ COPY . .
 RUN pnpm install --offline --frozen-lockfile --filter @kinora/server...
 
 FROM ${NODE_IMAGE}
+ARG TARGETARCH
+# VAAPI drivers for KINORA_VIDEO_ENCODER=h264_vaapi on amd64: i965 for older Intel (Braswell, Apollo Lake… up to
+# Coffee Lake), iHD for Broadwell and newer, Mesa for AMD graphics. vainfo checks what the GPU can do.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg tini ca-certificates \
+ && if [ "$TARGETARCH" = "amd64" ]; then \
+      apt-get install -y --no-install-recommends i965-va-driver intel-media-va-driver mesa-va-drivers vainfo; \
+    fi \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=server /app /app

@@ -46,13 +46,40 @@ The image covers both, so this only matters for transcoding speed. Over SSH: `un
 
 ## Transcoding on a NAS
 
-Conversions use the CPU (`libx264`). NAS processors, ARM ones especially, convert 1080p HEVC slowly, often below real time. What helps:
+By default conversions use the CPU (`libx264`). NAS processors, ARM ones especially, convert 1080p HEVC slowly, often below real time. What helps:
 
 - Smart TV apps play MKV, HEVC, HDR and Dolby audio **directly** (Tizen AVPlay, webOS), so the NAS only sends the file.
 - Every conversion is cached, so a second viewing starts at once.
 - A remux (H.264 in MKV) only copies the tracks and is cheap on any CPU.
 
-Hardware encoding (`h264_qsv`, `h264_vaapi`) is not set up in this image.
+### Hardware encoding (Intel / AMD graphics)
+
+On an amd64 NAS whose processor has graphics (Intel Celeron/Pentium/Core, AMD with Radeon graphics), the GPU can encode H.264 through VAAPI. The image carries the drivers: `i965` for older Intel chips (e.g. the Celeron N3150 in a TS-453A, J1900, J3455, J4125), `iHD` for newer ones, Mesa for AMD. AMD Ryzen V1500B and ARM processors have no usable encoder.
+
+1. Over SSH, check that the NAS exposes the GPU: `ls -l /dev/dri` should list `renderD128`. If it is missing, check **Control Panel → System → Hardware Resources** and turn off anything that holds the GPU exclusively.
+2. In the compose file:
+   ```yaml
+   environment:
+     KINORA_VIDEO_ENCODER: h264_vaapi
+   devices:
+     - /dev/dri:/dev/dri
+   ```
+3. Recreate the container, then check what the GPU supports:
+   ```bash
+   docker exec kinora vainfo --display drm --device /dev/dri/renderD128
+   ```
+   `VAProfileH264Main : VAEntrypointEncSlice` (or `EncSliceLP`) means H.264 encoding works.
+4. Play a file that needs conversion (e.g. HEVC in a browser). Server logs (`docker logs kinora`) show ffmpeg errors if the GPU refuses it.
+
+The GPU also decodes what it can (H.264, and HEVC 8-bit on most chips); the rest, e.g. 10-bit HEVC on a Braswell, is decoded on the CPU while the GPU still encodes. Scaling stays on the CPU.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `KINORA_VIDEO_ENCODER` | `libx264` | `h264_vaapi` encodes on the GPU |
+| `KINORA_VAAPI_DEVICE` | `/dev/dri/renderD128` | another render node, on a machine with several GPUs |
+| `KINORA_VAAPI_DECODE` | on | `0` decodes on the CPU and only encodes on the GPU (if decoding errors show up) |
+
+Conversions already in the cache are kept; only new ones use the GPU. **Settings → Clear conversions** starts over.
 
 ## Building it yourself
 

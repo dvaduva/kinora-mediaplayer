@@ -13,8 +13,11 @@ services:
       # mDNS does not cross the container's bridge network; TVs find the server by scanning the subnet instead.
       KINORA_MDNS: "0"
       TZ: Europe/Bucharest
-      # KINORA_VIDEO_ENCODER: libx264
+      # Hardware encoding on an Intel/AMD GPU (needs the `devices` entry below); remove both lines to use the CPU.
+      KINORA_VIDEO_ENCODER: h264_vaapi
       # KINORA_ALLOWED_ORIGINS: https://media.home
+    devices:
+      - /dev/dri:/dev/dri
     volumes:
       # Database, posters and the conversion cache (can grow to the limit set in Settings, 30 GB by default).
       - /share/Container/kinora:/data

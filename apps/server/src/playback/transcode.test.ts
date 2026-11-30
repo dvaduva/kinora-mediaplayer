@@ -23,7 +23,9 @@ import {
   prepareAppendPlaylist,
   sessionKey,
   transcodeLocation,
+  vaapiDevice,
   videoEncoder,
+  videoInputArgs,
 } from "./transcode.js";
 
 test("parses ffmpeg progress clocks", () => {
@@ -76,6 +78,24 @@ test("encodes other video to 8-bit H.264 with keyframes on segment boundaries", 
   assert.equal(videoEncoder(undefined), "libx264");
   assert.equal(videoEncoder("h264_qsv"), "h264_qsv");
   assert.equal(videoEncoder("x; rm -rf"), "libx264");
+});
+
+test("h264_vaapi opens the GPU before the input and uploads NV12 frames", () => {
+  const args = hlsArgs("movie.mkv", "/cache", { copyVideo: false, copyAudio: true, videoEncoder: "h264_vaapi" }, { seek: 30, startNumber: 0 });
+  const device = args.indexOf("-init_hw_device");
+  assert.ok(device >= 0 && device < args.indexOf("-i"));
+  assert.equal(args[device + 1], "vaapi=va:/dev/dri/renderD128");
+  assert.equal(args[args.indexOf("-filter_hw_device") + 1], "va");
+  assert.match(args[args.indexOf("-vf") + 1], /format=nv12,hwupload$/);
+  assert.equal(args[args.indexOf("-c:v") + 1], "h264_vaapi");
+  assert.equal(args.includes("-crf"), false);
+  // Copying the video needs no GPU; other encoders open none.
+  assert.equal(hlsArgs("movie.mkv", "/cache", { copyVideo: true, copyAudio: true, videoEncoder: "h264_vaapi" }).includes("-init_hw_device"), false);
+  assert.deepEqual(videoInputArgs("libx264"), []);
+  assert.deepEqual(videoInputArgs("h264_vaapi", "/dev/dri/renderD129", false), ["-init_hw_device", "vaapi=va:/dev/dri/renderD129", "-filter_hw_device", "va"]);
+  assert.equal(vaapiDevice("/dev/dri/renderD129"), "/dev/dri/renderD129");
+  assert.equal(vaapiDevice("/etc/passwd"), "/dev/dri/renderD128");
+  assert.equal(vaapiDevice(undefined), "/dev/dri/renderD128");
 });
 
 test("the browser's encoder arguments are unchanged by profiles", () => {

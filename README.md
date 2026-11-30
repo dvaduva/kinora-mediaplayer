@@ -75,7 +75,9 @@ Most settings are made on the **Settings** page and stored in the database. A fe
 |---|---|---|
 | `PORT` | `3001` | server port |
 | `KINORA_ALLOWED_ORIGINS` | – | extra origins accepted by the API, comma-separated (e.g. a reverse proxy: `https://media.home`) |
-| `KINORA_VIDEO_ENCODER` | `libx264` | H.264 encoder used for transcoding, e.g. `h264_nvenc` (NVIDIA), `h264_qsv` (Intel), `h264_amf` (AMD) |
+| `KINORA_VIDEO_ENCODER` | `libx264` | H.264 encoder used for transcoding, e.g. `h264_nvenc` (NVIDIA), `h264_qsv` (Intel), `h264_amf` (AMD) on Windows; `h264_vaapi` (Intel/AMD graphics) on Linux and in Docker ([docs/docker.md](docs/docker.md#hardware-encoding-intel--amd-graphics)) |
+| `KINORA_VAAPI_DEVICE` | `/dev/dri/renderD128` | GPU used by `h264_vaapi` |
+| `KINORA_VAAPI_DECODE` | on | `0` keeps decoding on the CPU with `h264_vaapi` |
 | `KINORA_IPTV_MAX_STREAMS` | `4` | maximum number of IPTV relays running at once |
 | `KINORA_MDNS` | on | `0` turns off the `_kinora._tcp` mDNS announcement (made only when listening beyond localhost) |
 | `KINORA_HOST` | – | listen address; overrides **Settings → Network** (used by the Docker image) |

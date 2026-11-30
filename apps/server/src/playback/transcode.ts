@@ -45,7 +45,7 @@ export interface HlsEncoding {
 export interface HlsCodecs extends HlsEncoding {
   copyVideo: boolean;
   copyAudio: boolean;
-  /** ffmpeg H.264 encoder; libx264 by default, or e.g. h264_nvenc / h264_qsv / h264_amf. */
+  /** ffmpeg H.264 encoder; libx264 by default, or e.g. h264_nvenc / h264_amf (Windows), h264_vaapi (Linux, Intel/AMD GPU). */
   videoEncoder?: string;
 }
 
@@ -54,6 +54,21 @@ const SEGMENT_SECONDS = 4;
 export function videoEncoder(value = process.env.KINORA_VIDEO_ENCODER) {
   const encoder = (value ?? "").trim();
   return /^[\w-]+$/.test(encoder) ? encoder : "libx264";
+}
+
+/** VAAPI render node (Linux): KINORA_VAAPI_DEVICE, by default the first GPU. */
+export function vaapiDevice(value = process.env.KINORA_VAAPI_DEVICE) {
+  const device = (value ?? "").trim();
+  return /^\/dev\/dri\/[\w-]+$/.test(device) ? device : "/dev/dri/renderD128";
+}
+
+/**
+ * Input options an encoder needs before `-i`. h264_vaapi opens the GPU and, unless KINORA_VAAPI_DECODE=0, decodes
+ * there too; frames come back to memory for the scale filter, and ffmpeg decodes in software what the GPU cannot.
+ */
+export function videoInputArgs(encoder: string, device = vaapiDevice(), decode = process.env.KINORA_VAAPI_DECODE !== "0") {
+  if (encoder !== "h264_vaapi") return [];
+  return ["-init_hw_device", `vaapi=va:${device}`, "-filter_hw_device", "va", ...(decode ? ["-hwaccel", "vaapi", "-hwaccel_device", "va"] : [])];
 }
 
 /** Audio bitrate of the encoded sound, which a bitrate cap leaves out of the video's share. */
@@ -78,7 +93,8 @@ export function videoEncodeArgs(encoder: string, encoding: HlsEncoding = {}) {
     ...quality,
     // Browsers decode 8-bit 4:2:0 H.264 everywhere; keep at most 1080p so a CPU encoder stays ahead of playback.
     "-vf",
-    `scale='min(1920,iw)':-2:flags=bicubic${height},format=yuv420p`,
+    // VAAPI encodes NV12 frames uploaded to the GPU; the others take 8-bit 4:2:0 from memory.
+    `scale='min(1920,iw)':-2:flags=bicubic${height},${encoder === "h264_vaapi" ? "format=nv12,hwupload" : "format=yuv420p"}`,
     // Keyframes on segment boundaries keep every segment independently playable.
     "-force_key_frames",
     `expr:gte(t,n_forced*${SEGMENT_SECONDS})`,
@@ -201,6 +217,7 @@ export function hlsArgs(source: string, directory: string, codecs: HlsCodecs, re
     "-progress",
     "pipe:1",
     "-y",
+    ...(copyVideo ? [] : videoInputArgs(codecs.videoEncoder ?? "libx264")),
     "-fflags",
     "+genpts",
     ...(resume ? ["-ss", resume.seek.toFixed(3)] : []),

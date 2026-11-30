@@ -4,7 +4,7 @@ import path from "node:path";
 import type { TranscodeStatus } from "@kinora/shared";
 import { dataDir } from "../paths.js";
 import { canCopyAudio, canCopyVideo } from "../playback/plan.js";
-import { consumeProgress, playlistCursor, videoEncodeArgs, videoEncoder } from "../playback/transcode.js";
+import { consumeProgress, playlistCursor, videoEncodeArgs, videoEncoder, videoInputArgs } from "../playback/transcode.js";
 import { bins, detectTools, run, tools } from "../process.js";
 
 /**
@@ -88,6 +88,7 @@ export function relayArgs(url: string, directory: string, codecs: RelayCodecs, s
     "pipe:1",
     "-y",
     ...inputArgs(url),
+    ...(codecs.hasVideo && !codecs.copyVideo ? videoInputArgs(encoder) : []),
     "-fflags",
     "+genpts+discardcorrupt",
     "-i",
