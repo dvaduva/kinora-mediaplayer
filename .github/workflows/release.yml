@@ -2,7 +2,7 @@
 #   kinora-tv-<version>-release.apk (or -debug.apk when no signing key is set up), com.kinora.tv_<version>_all.ipk
 #   and kinora-tv-<version>.wgt (when the Tizen certificate secrets are set).
 #
-#   pnpm version:set 1.2.0 && git commit -am "release 1.2.0" && git tag v1.2.0 && git push --follow-tags
+#   pnpm version:set 1.2.0 && git commit -am "release 1.2.0" && git tag -a v1.2.0 -m "Kinora 1.2.0" && git push --follow-tags
 #
 # The tag must match the root package.json version. Run it by hand (Actions → Release → Run workflow) to build
 # the packages as workflow artifacts without publishing a release.

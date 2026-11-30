@@ -262,11 +262,11 @@ To release:
 ```bash
 pnpm version:set 1.2.0
 git commit -am "release 1.2.0"
-git tag v1.2.0
+git tag -a v1.2.0 -m "Kinora 1.2.0"   # annotated: --follow-tags pushes only annotated tags
 git push --follow-tags
 ```
 
-The tag starts `.github/workflows/release.yml`: it checks that the tag matches the version, runs the typecheck and tests, builds the webOS IPK, the Android TV APK and the Tizen WGT, and attaches them to a GitHub release. The Tizen package is signed with the Samsung certificate from the `TIZEN_*` secrets, so it installs only on the TVs listed in that certificate ([docs/tv/tizen.md](docs/tv/tizen.md)). Every push and pull request runs `.github/workflows/ci.yml` (version check, typecheck, tests, build).
+The tag starts `.github/workflows/release.yml`: it checks that the tag matches the version, runs the typecheck and tests, builds the webOS IPK, the Android TV APK and the Tizen WGT, and attaches them to a GitHub release. The same tag starts `.github/workflows/docker.yml`, which pushes the server image `ghcr.io/dvaduva/kinora:<version>` and `:latest` ([docs/docker.md](docs/docker.md)). The Tizen package is signed with the Samsung certificate from the `TIZEN_*` secrets, so it installs only on the TVs listed in that certificate ([docs/tv/tizen.md](docs/tv/tizen.md)). Every push and pull request runs `.github/workflows/ci.yml` (version check, typecheck, tests, build).
 
 ## Documentation
 
