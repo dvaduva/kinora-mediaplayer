@@ -20,7 +20,7 @@ import {
 } from "./db/schema.js";
 import { stableId } from "./id.js";
 import { downloadReleaseCover, enrichAlbumMeta, searchReleases } from "./metadata/musicbrainz.js";
-import { withoutLocked } from "./movieExtras.js";
+import { seriesWithoutLocked, withoutLocked } from "./movieExtras.js";
 import { chooseMatch, fetchMovie, fetchSeason, fetchSeries, searchMovies, searchSeries } from "./metadata/tmdb.js";
 import {
   AUDIO_EXTENSIONS,
@@ -301,6 +301,7 @@ async function scanLibrary(libraryId: string) {
       db.update(mediaFiles).set({ missing: true, updatedAt: Date.now() }).where(eq(mediaFiles.id, file.id)).run();
     }
   }
+  await applyTouchedSeasons(libraryId, touchedSeasons);
   deleteOrphans(libraryId);
   const message = [
     missingRoots.length ? `Folder not found: ${missingRoots.join(", ")}` : null,
@@ -407,11 +408,8 @@ async function ingestFile(libraryId: string, type: LibraryType, file: string, ro
       show = db.select().from(series).where(eq(series.id, seriesId)).get();
     }
   }
-  const seasonKey = `${seriesId}|${parsed.season}`;
-  if (show?.matched && show.tmdbId && parsed.season > 0 && parsed.episode > 0 && !touchedSeasons.has(seasonKey)) {
-    touchedSeasons.add(seasonKey);
-    await applySeason(seriesId, show.tmdbId, parsed.season);
-  }
+  // Applied once the whole library is walked, so every episode of the season already exists.
+  if (show?.matched && parsed.season > 0 && parsed.episode > 0) touchedSeasons.add(`${seriesId}|${parsed.season}`);
   return Boolean(show?.matched);
 }
 
@@ -626,7 +624,10 @@ function ensureSeries(libraryId: string, seriesId: string, groupKey: string, tit
       .run();
     return;
   }
-  if (!existing.matched) db.update(series).set({ title, year }).where(eq(series.id, seriesId)).run();
+  if (!existing.matched) {
+    const change = seriesWithoutLocked({ title, year }, existing.lockedJson);
+    if (Object.keys(change).length > 0) db.update(series).set(change).where(eq(series.id, seriesId)).run();
+  }
 }
 
 function ensureEpisode(
@@ -768,8 +769,11 @@ async function enrichMovie(movieId: string, tmdbId: number) {
 
 async function enrichSeries(seriesId: string, tmdbId: number) {
   const metadata = await fetchSeries(tmdbId);
+  const current = db.select({ lockedJson: series.lockedJson, tmdbId: series.tmdbId }).from(series).where(eq(series.id, seriesId)).get();
   db.update(series)
-    .set({
+    .set(seriesWithoutLocked({
+      // A different TMDB title means the cached outside scores belong to another show.
+      ...(current?.tmdbId !== metadata.tmdbId ? { externalRatingsJson: null, externalRatingsAt: null } : {}),
       tmdbId: metadata.tmdbId,
       imdbId: metadata.imdbId,
       title: metadata.title,
@@ -785,9 +789,39 @@ async function enrichSeries(seriesId: string, tmdbId: number) {
       similarJson: JSON.stringify(metadata.similar),
       trailerJson: metadata.trailer ? JSON.stringify(metadata.trailer) : null,
       matched: true,
-    })
+    }, current?.lockedJson ?? "[]"))
     .where(eq(series.id, seriesId))
     .run();
+}
+
+/**
+ * Season metadata for the seasons this scan added episodes to, plus any season of a matched
+ * series whose numbered episodes never got TMDB details (healing earlier scans that applied a
+ * season before all its episodes were ingested).
+ */
+async function applyTouchedSeasons(libraryId: string, touchedSeasons: Set<string>) {
+  const pending = new Set(touchedSeasons);
+  const shows = db.select().from(series).where(and(eq(series.libraryId, libraryId), eq(series.matched, true))).all();
+  const tmdbIds = new Map<string, number>();
+  for (const show of shows) {
+    if (!show.tmdbId) continue;
+    tmdbIds.set(show.id, show.tmdbId);
+    for (const episode of db.select().from(episodes).where(eq(episodes.seriesId, show.id)).all()) {
+      const bare = !episode.overview && !episode.stillPath && !episode.airDate;
+      if (bare && episode.seasonNumber > 0 && episode.episodeNumber > 0) pending.add(`${show.id}|${episode.seasonNumber}`);
+    }
+  }
+  for (const key of pending) {
+    const separator = key.lastIndexOf("|");
+    const seriesId = key.slice(0, separator);
+    const tmdbId = tmdbIds.get(seriesId);
+    if (!tmdbId) continue;
+    try {
+      await applySeason(seriesId, tmdbId, Number(key.slice(separator + 1)));
+    } catch {
+      // A failed season keeps the parsed titles; the next scan retries it.
+    }
+  }
 }
 
 async function applySeason(seriesId: string, tmdbId: number, seasonNumber: number) {

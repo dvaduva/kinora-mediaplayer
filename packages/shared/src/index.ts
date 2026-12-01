@@ -234,7 +234,55 @@ export function parseLockedFields(json: string | null | undefined): MovieEditFie
   }
 }
 
-/** Posters and backdrops TMDB offers for a movie, for the edit dialog. */
+/** Series fields the edit dialog can change; each can be locked against TMDB re-matching. */
+export const SERIES_EDIT_FIELDS = [
+  "title",
+  "sortTitle",
+  "originalTitle",
+  "year",
+  "overview",
+  "genres",
+  "creators",
+  "posterPath",
+  "backdropPath",
+  "imdbId",
+  "rtSlug",
+] as const;
+
+export type SeriesEditField = (typeof SERIES_EDIT_FIELDS)[number];
+/** Any field the shared edit dialog knows, for movies or series. */
+export type TitleEditField = MovieEditField | SeriesEditField;
+
+export interface SeriesEdit {
+  title?: string;
+  sortTitle?: string | null;
+  originalTitle?: string | null;
+  year?: number | null;
+  overview?: string | null;
+  genres?: string[];
+  creators?: string[];
+  posterPath?: string | null;
+  backdropPath?: string | null;
+  imdbId?: string | null;
+  rtSlug?: string | null;
+  /** Replaces the whole lock list when present. */
+  locked?: SeriesEditField[];
+}
+
+export function isSeriesEditField(value: unknown): value is SeriesEditField {
+  return typeof value === "string" && (SERIES_EDIT_FIELDS as readonly string[]).includes(value);
+}
+
+export function parseSeriesLockedFields(json: string | null | undefined): SeriesEditField[] {
+  try {
+    const value: unknown = JSON.parse(json || "[]");
+    return Array.isArray(value) ? value.filter(isSeriesEditField) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Posters and backdrops TMDB offers for a movie or series, for the edit dialog. */
 export interface MovieArtwork {
   posters: ArtworkOption[];
   backdrops: ArtworkOption[];
@@ -367,6 +415,31 @@ export interface EpisodeSummary {
   playable: boolean;
 }
 
+/** A neighbouring episode, for the previous/next links on an episode page. */
+export interface EpisodeRef {
+  id: string;
+  seasonNumber: number;
+  episodeNumber: number;
+  title: string;
+}
+
+export interface EpisodeDetail extends EpisodeRef {
+  seriesId: string;
+  seriesTitle: string;
+  seriesYear: number | null;
+  seriesPosterPath: string | null;
+  seriesBackdropPath: string | null;
+  seasonName: string | null;
+  overview: string | null;
+  stillPath: string | null;
+  runtime: number | null;
+  airDate: string | null;
+  versions: MediaVersion[];
+  defaultFileId: string | null;
+  previous: EpisodeRef | null;
+  next: EpisodeRef | null;
+}
+
 export interface SeriesSummary {
   id: string;
   title: string;
@@ -377,6 +450,11 @@ export interface SeriesSummary {
 }
 
 export interface SeriesDetail extends SeriesSummary {
+  sortTitle: string | null;
+  rtSlug: string | null;
+  locked: SeriesEditField[];
+  /** The profile's own star rating (0.5–5), if any. */
+  userRating: number | null;
   originalTitle: string | null;
   overview: string | null;
   backdropPath: string | null;

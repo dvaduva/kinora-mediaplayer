@@ -415,6 +415,9 @@ const webRo = {
   errListNameTaken: "Există deja o listă cu acest nume.",
   errListName: "Scrie un nume de cel mult 60 de caractere.",
   errListFailed: "Lista nu a putut fi salvată.",
+  episode: "Episodul",
+  previousEpisode: "Episodul anterior",
+  nextEpisode: "Episodul următor",
 };
 
 const webEn: Record<keyof typeof webRo, string> = {
@@ -831,6 +834,9 @@ const webEn: Record<keyof typeof webRo, string> = {
   errListNameTaken: "A list with this name already exists.",
   errListName: "Use a name of at most 60 characters.",
   errListFailed: "The list could not be saved.",
+  episode: "Episode",
+  previousEpisode: "Previous episode",
+  nextEpisode: "Next episode",
 };
 
 const ro = { ...baseCopy.ro, ...webRo };

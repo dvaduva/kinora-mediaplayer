@@ -72,6 +72,11 @@ export const series = sqliteTable("series", {
   trailerJson: text("trailer_json"),
   matched: integer("matched", { mode: "boolean" }).notNull().default(false),
   addedAt: integer("added_at").notNull(),
+  sortTitle: text("sort_title"),
+  lockedJson: text("locked_json").notNull().default("[]"),
+  rtSlug: text("rt_slug"),
+  externalRatingsJson: text("external_ratings_json"),
+  externalRatingsAt: integer("external_ratings_at"),
 }, (table) => [
   index("series_library").on(table.libraryId),
 ]);
@@ -237,6 +242,18 @@ export const movieReviews = sqliteTable(
     updatedAt: integer("updated_at").notNull(),
   },
   (table) => [primaryKey({ columns: [table.profileId, table.movieId] })],
+);
+
+export const seriesReviews = sqliteTable(
+  "series_reviews",
+  {
+    profileId: text("profile_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
+    seriesId: text("series_id").notNull().references(() => series.id, { onDelete: "cascade" }),
+    rating: real("rating"),
+    body: text("body"),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.profileId, table.seriesId] })],
 );
 
 /** Live TV channels. Virtual channels are built from library rules; IPTV channels come from playlists. */

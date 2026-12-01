@@ -27,6 +27,7 @@ import {
   resolveSubtitlePath,
   saveProgress,
   searchLibrary,
+  episodeDetail,
   seriesDetail,
   setMovieWatchStatus,
 } from "./catalog.js";
@@ -39,7 +40,19 @@ import { albumClips } from "./metadata/clips.js";
 import { fetchMovie, fetchPerson, fetchSeries, searchMovieCandidates, searchSeriesCandidates, TmdbNotConfiguredError, TmdbUnreachableError } from "./metadata/tmdb.js";
 import { dataDir, repoRoot } from "./paths.js";
 import { changeMovieList, createMovieList, deleteMovieList, ListError, listMovieLists, movieListDetail, renameMovieList } from "./movieLists.js";
-import { EditError, movieArtwork, movieRatings, movieReviewList, saveOwnReview, updateMovie } from "./movieExtras.js";
+import {
+  EditError,
+  movieArtwork,
+  movieRatings,
+  movieReviewList,
+  saveOwnReview,
+  saveOwnSeriesReview,
+  seriesArtwork,
+  seriesRatings,
+  seriesReviewList,
+  updateMovie,
+  updateSeries,
+} from "./movieExtras.js";
 import { contentTypeFor } from "./playback/plan.js";
 import { materializeSubtitle, subtitleChunk } from "./playback/materialize.js";
 import { beginTranscode, describePlayback, refreshTools, variantFor } from "./playback/session.js";
@@ -401,6 +414,42 @@ export async function buildApp(options: { bindHost?: string; logger?: boolean } 
 
   app.get("/api/series", async () => listSeries());
   app.get("/api/series/:id", async (request, reply) => seriesDetail((request.params as { id: string }).id) ?? reply.code(404).send({ error: "not_found" }));
+  app.get("/api/episodes/:id", async (request, reply) =>
+    episodeDetail((request.params as { id: string }).id, profileFor(request.device)) ?? reply.code(404).send({ error: "not_found" }),
+  );
+  app.put("/api/series/:id", async (request, reply) => {
+    const id = (request.params as { id: string }).id;
+    try {
+      if (!updateSeries(id, asRecord(request.body))) return reply.code(404).send({ error: "not_found" });
+    } catch (error) {
+      if (error instanceof EditError) return reply.code(400).send({ error: error.message });
+      throw error;
+    }
+    return seriesDetail(id) ?? reply.code(404).send({ error: "not_found" });
+  });
+  app.get("/api/series/:id/ratings", async (request, reply) => {
+    const id = (request.params as { id: string }).id;
+    const refresh = (request.query as { refresh?: string }).refresh === "1";
+    return (await seriesRatings(id, refresh)) ?? reply.code(404).send({ error: "not_found" });
+  });
+  app.get("/api/series/:id/reviews", async (request, reply) => {
+    return (await seriesReviewList((request.params as { id: string }).id)) ?? reply.code(404).send({ error: "not_found" });
+  });
+  app.put("/api/series/:id/review", async (request, reply) => {
+    const saved = saveOwnSeriesReview((request.params as { id: string }).id, asRecord(request.body));
+    if (saved === "invalid") return reply.code(400).send({ error: "bad_review" });
+    return saved ?? reply.code(404).send({ error: "not_found" });
+  });
+  app.get("/api/series/:id/artwork", async (request, reply) => {
+    try {
+      return (await seriesArtwork((request.params as { id: string }).id)) ?? reply.code(404).send({ error: "not_found" });
+    } catch (error) {
+      if (error instanceof TmdbNotConfiguredError) return reply.code(400).send({ error: "tmdb_not_configured" });
+      if (error instanceof TmdbUnreachableError) return reply.code(503).send({ error: "tmdb_unreachable" });
+      request.log.warn(error);
+      return reply.code(502).send({ error: "tmdb_failed" });
+    }
+  });
   app.get("/api/people/:id", async (request, reply) => {
     const tmdbId = Number((request.params as { id: string }).id);
     if (!Number.isInteger(tmdbId) || tmdbId <= 0) return reply.code(400).send({ error: "bad_id" });

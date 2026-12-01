@@ -637,8 +637,8 @@ export async function fetchMovie(tmdbId: number): Promise<MovieMetadata> {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Community reviews from TMDB (mostly English), newest first. */
-export async function fetchMovieReviews(tmdbId: number): Promise<MovieReview[]> {
-  const body = record(await tmdbGet(`/movie/${tmdbId}/reviews?language=en-US&page=1`, 3 * DAY_MS));
+export async function fetchMovieReviews(tmdbId: number, kind: "movie" | "tv" = "movie"): Promise<MovieReview[]> {
+  const body = record(await tmdbGet(`/${kind}/${tmdbId}/reviews?language=en-US&page=1`, 3 * DAY_MS));
   return list(body?.results)
     .map(record)
     .map((item): MovieReview | null => {
@@ -683,8 +683,8 @@ function artworkOf(images: unknown, field: "posters" | "backdrops"): ArtworkOpti
 }
 
 /** Every poster and backdrop TMDB has for a movie, for picking artwork by hand. */
-export async function fetchMovieArtwork(tmdbId: number): Promise<MovieArtwork> {
-  const images = await tmdbGet(`/movie/${tmdbId}/images?include_image_language=${tmdbMediaLanguages(metadataLanguage())}`, 7 * DAY_MS);
+export async function fetchMovieArtwork(tmdbId: number, kind: "movie" | "tv" = "movie"): Promise<MovieArtwork> {
+  const images = await tmdbGet(`/${kind}/${tmdbId}/images?include_image_language=${tmdbMediaLanguages(metadataLanguage())}`, 7 * DAY_MS);
   return { posters: artworkOf(images, "posters"), backdrops: artworkOf(images, "backdrops") };
 }
 

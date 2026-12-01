@@ -6,7 +6,7 @@ import { prefetch } from "./cache";
 import { AudioProvider } from "./audio";
 import { LocaleProvider, useLocale } from "./i18n";
 import { HomePage, MovieListPage, MusicPage, SearchPage, SeriesListPage } from "./pages/Browse";
-import { ExternalTitlePage, MoviePage, SeriesPage } from "./pages/Detail";
+import { EpisodePage, ExternalTitlePage, MoviePage, SeriesPage } from "./pages/Detail";
 import { PersonPage } from "./pages/Person";
 import { ListPage, ListsPage } from "./pages/Lists";
 import { AlbumPage, ArtistPage, IdentifyPage } from "./pages/Listen";
@@ -301,6 +301,7 @@ function Shell(props: { ffprobe: boolean }) {
           <Route path="/lists/:id" element={<ListPage />} />
           <Route path="/series" element={<SeriesListPage />} />
           <Route path="/series/:id" element={<SeriesPage />} />
+          <Route path="/episodes/:id" element={<EpisodePage />} />
           <Route path="/people/:id" element={<PersonPage />} />
           <Route path="/discover/:kind/:id" element={<ExternalTitlePage />} />
           <Route path="/music" element={<MusicPage />} />

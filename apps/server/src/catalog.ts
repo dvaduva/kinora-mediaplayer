@@ -8,6 +8,8 @@ import type {
   AudioStream,
   CastMember,
   ContinueItem,
+  EpisodeDetail,
+  EpisodeRef,
   HomeView,
   IdentifyItem,
   LibraryType,
@@ -26,7 +28,7 @@ import type {
   SubtitleTrack,
   Trailer,
 } from "@kinora/shared";
-import { BROWSER_PROFILE, parseLockedFields, WATCH_STATUSES, type CapabilityProfile, type EffectiveProfile } from "@kinora/shared";
+import { BROWSER_PROFILE, parseLockedFields, parseSeriesLockedFields, WATCH_STATUSES, type CapabilityProfile, type EffectiveProfile } from "@kinora/shared";
 import { db, parseJson } from "./db/index.js";
 import { isNonLatinName, transliterateName } from "./metadata/tmdb.js";
 import {
@@ -47,6 +49,7 @@ import {
   tracks,
 } from "./db/schema.js";
 import { getScanState } from "./scan.js";
+import { ownSeriesReview } from "./movieExtras.js";
 import { chooseSubtitle } from "./playback/choose.js";
 import { playbackPlan, type PlanInput } from "./playback/plan.js";
 import type { VideoInfo } from "./probe.js";
@@ -424,7 +427,7 @@ export function listSeries(p = presence()): SeriesSummary[] {
     .from(series)
     .all()
     .filter((show) => p.seriesWithFiles.has(show.id))
-    .sort((a, b) => a.title.localeCompare(b.title))
+    .sort((a, b) => (a.sortTitle ?? a.title).localeCompare(b.sortTitle ?? b.title))
     .map((show) => ({
       id: show.id,
       title: show.title,
@@ -468,6 +471,10 @@ export function seriesDetail(id: string): SeriesDetail | null {
     posterPath: show.posterPath,
     rating: show.rating,
     matched: show.matched,
+    sortTitle: show.sortTitle,
+    rtSlug: show.rtSlug,
+    locked: parseSeriesLockedFields(show.lockedJson),
+    userRating: ownSeriesReview(show.id)?.rating ?? null,
     originalTitle: show.originalTitle,
     overview: show.overview,
     backdropPath: show.backdropPath,
@@ -500,6 +507,57 @@ export function seriesDetail(id: string): SeriesDetail | null {
           };
         }),
     })),
+  };
+}
+
+/** One episode with its files, plus its neighbours among the episodes that are on disk. */
+export function episodeDetail(id: string, client: CapabilityProfile | EffectiveProfile = BROWSER_PROFILE): EpisodeDetail | null {
+  const episode = db.select().from(episodes).where(eq(episodes.id, id)).get();
+  if (!episode) return null;
+  const show = db.select().from(series).where(eq(series.id, episode.seriesId)).get();
+  if (!show) return null;
+  const files = db
+    .select()
+    .from(mediaFiles)
+    .where(and(eq(mediaFiles.episodeId, id), eq(mediaFiles.missing, false)))
+    .all();
+  if (files.length === 0) return null;
+  const versions = files.map((file) => versionOf(file, client)).sort((a, b) => rank(b) - rank(a));
+  const ref = (row: typeof episodes.$inferSelect): EpisodeRef => ({
+    id: row.id,
+    seasonNumber: row.seasonNumber,
+    episodeNumber: row.episodeNumber,
+    title: row.title,
+  });
+  const present = db
+    .select()
+    .from(episodes)
+    .where(eq(episodes.seriesId, show.id))
+    .all()
+    .filter((row) => presentFile(mediaFiles.episodeId, row.id) != null)
+    .sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber);
+  const index = present.findIndex((row) => row.id === id);
+  const season = db
+    .select()
+    .from(seasons)
+    .where(and(eq(seasons.seriesId, show.id), eq(seasons.seasonNumber, episode.seasonNumber)))
+    .get();
+  return {
+    ...ref(episode),
+    seriesId: show.id,
+    seriesTitle: show.title,
+    seriesYear: show.year,
+    seriesPosterPath: show.posterPath,
+    seriesBackdropPath: show.backdropPath,
+    seasonName: season?.name ?? null,
+    overview: episode.overview,
+    stillPath: episode.stillPath,
+    runtime: episode.runtime,
+    airDate: episode.airDate,
+    versions,
+    defaultFileId: versions[0]?.fileId ?? null,
+    previous: index > 0 ? ref(present[index - 1]!) : null,
+    next: index >= 0 && index < present.length - 1 ? ref(present[index + 1]!) : null,
   };
 }
 

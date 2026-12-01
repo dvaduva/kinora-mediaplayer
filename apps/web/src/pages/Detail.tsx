@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { WATCH_STATUSES, type CastMember, type ExternalTitleDetail, type MediaVersion, type MovieDetail, type SeriesDetail, type SimilarTitle, type Trailer, type WatchStatus } from "@kinora/shared";
+import { WATCH_STATUSES, type CastMember, type EpisodeDetail, type EpisodeRef, type ExternalTitleDetail, type MediaVersion, type MovieDetail, type SeriesDetail, type SimilarTitle, type Trailer, type WatchStatus } from "@kinora/shared";
 import { api, codecLabel, formatBytes, formatDate, formatRuntime, imageUrl, resolutionLabel, type Locale } from "@kinora/client";
 import { useLocale } from "../i18n";
 import { Poster, ScrollRail, statusLabel } from "../ui";
@@ -16,9 +16,10 @@ export function MoviePage() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [listsOpen, setListsOpen] = useState(false);
-  const external = useExternalRatings(movie);
+  const base = movie ? `/api/movies/${movie.id}` : undefined;
+  const external = useExternalRatings(movie, base);
   // Rotten Tomatoes audience reviews arrive with the ratings lookup, so reload the list when it finishes.
-  const { reviews, setOwn } = useMovieReviews(movie?.id, String(external.ratings?.fetchedAt ?? ""));
+  const { reviews, setOwn } = useMovieReviews(base, String(external.ratings?.fetchedAt ?? ""));
   // Image load order: poster → hero → cast → stills → similar titles.
   const imageStages = useMemo(() => {
     if (!movie) return [];
@@ -112,14 +113,15 @@ export function MoviePage() {
       />
       <Stills stills={movie.stills} load={stage >= STAGE.stills} />
       <Cast cast={movie.cast} title={t.cast} load={stage >= STAGE.cast} />
-      <ReviewsSection movie={movie} ratings={external.ratings} reviews={reviews} onWrite={() => setReviewOpen(true)} />
+      <ReviewsSection ratings={external.ratings} reviews={reviews} onWrite={() => setReviewOpen(true)} />
       <Similar items={movie.similar} title={t.similar} absent={t.absent} load={stage >= STAGE.similar} />
       {trailerOpen && movie.trailer ? (
         <TrailerModal youtubeKey={movie.trailer.key} name={movie.trailer.name} closeLabel={t.close} openLabel={t.openYoutube} onClose={() => setTrailerOpen(false)} />
       ) : null}
       {reviewOpen ? (
         <ReviewDialog
-          movie={movie}
+          title={movie.title}
+          base={`/api/movies/${movie.id}`}
           own={reviews?.own ?? null}
           onClose={() => setReviewOpen(false)}
           onSaved={(own) => {
@@ -142,12 +144,90 @@ export function MoviePage() {
   );
 }
 
+function episodeLabel(episode: EpisodeRef, t: { season: string; episode: string; unnumbered: string }) {
+  if (episode.episodeNumber <= 0) return t.unnumbered;
+  return `${t.season} ${episode.seasonNumber} · ${t.episode} ${episode.episodeNumber}`;
+}
+
+export function EpisodePage() {
+  const { id } = useParams();
+  const { t, locale } = useLocale();
+  const [episode, setEpisode] = useState<EpisodeDetail | null>(null);
+  const [versionId, setVersionId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    api<EpisodeDetail>(`/api/episodes/${id}`).then((data) => {
+      setEpisode(data);
+      setVersionId(data.defaultFileId);
+    }).catch(() => setEpisode(null));
+  }, [id]);
+  if (!episode) return <p className="muted">{t.series}</p>;
+  const version = episode.versions.find((item) => item.fileId === versionId) ?? episode.versions[0];
+  const neighbour = (item: EpisodeRef | null, label: string, className: string) =>
+    item ? (
+      <Link className={`episode-nav ${className}`} to={`/episodes/${item.id}`}>
+        <small className="muted">{label}</small>
+        <span>{item.episodeNumber > 0 ? `${item.episodeNumber}. ${item.title}` : item.title}</span>
+      </Link>
+    ) : <span />;
+  return (
+    <article>
+      <DossierHero
+        kicker={
+          <>
+            <Link to={`/series/${episode.seriesId}`}>{episode.seriesTitle}</Link>
+            {" · "}
+            {episodeLabel(episode, t)}
+          </>
+        }
+        title={episode.title}
+        year={null}
+        backdrop={episode.stillPath ?? episode.seriesBackdropPath}
+        poster={episode.seriesPosterPath}
+        overview={episode.overview}
+        facts={[formatRuntime(episode.runtime), formatDate(episode.airDate, locale)].filter(Boolean).join(" · ")}
+        rating={null}
+        directors={[]}
+        writers={[]}
+        directionLabel={t.direction}
+        writersLabel={t.writers}
+        imdbId={null}
+        tmdbId={null}
+        playTo={version ? `/play/${version.fileId}` : null}
+        playLabel={t.play}
+        trailer={null}
+        trailerLabel={t.trailer}
+        onTrailer={() => undefined}
+        version={version}
+        versions={episode.versions}
+        onVersion={setVersionId}
+        versionsLabel={t.versions}
+        fileLabel={t.file}
+        locale={locale}
+        unmatched={null}
+        ratingLabel={t.rating}
+      />
+      {episode.previous || episode.next ? (
+        <nav className="episode-neighbours section" aria-label={t.series}>
+          {neighbour(episode.previous, t.previousEpisode, "previous")}
+          {neighbour(episode.next, t.nextEpisode, "next")}
+        </nav>
+      ) : null}
+    </article>
+  );
+}
+
 export function SeriesPage() {
   const { id } = useParams();
   const { t, locale } = useLocale();
   const [show, setShow] = useState<SeriesDetail | null>(null);
   const [season, setSeason] = useState<number | null>(null);
   const [trailerOpen, setTrailerOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const base = show ? `/api/series/${show.id}` : undefined;
+  const external = useExternalRatings(show, base);
+  const { reviews, setOwn } = useMovieReviews(base, String(external.ratings?.fetchedAt ?? ""));
   useEffect(() => {
     if (!id) return;
     api<SeriesDetail>(`/api/series/${id}`).then((data) => {
@@ -157,6 +237,7 @@ export function SeriesPage() {
   }, [id]);
   if (!show) return <p className="muted">{t.series}</p>;
   const current = show.seasons.find((item) => item.seasonNumber === season) ?? show.seasons[0];
+  const ownRating = reviews ? reviews.own?.rating ?? null : show.userRating;
   return (
     <article>
       <header className="dossier-hero" style={{ backgroundImage: show.backdropPath ? `url(${imageUrl(show.backdropPath, "w1280")})` : undefined }}>
@@ -169,6 +250,25 @@ export function SeriesPage() {
             {show.title} {show.year ? <span className="year">{show.year}</span> : null}
           </h1>
           <p className="facts">{show.genres.join(", ")}</p>
+          <RatingsBar
+            movie={show}
+            kind="tv"
+            ratings={external.ratings}
+            loading={external.loading}
+            onRefresh={external.refresh}
+            actions={
+              <>
+                <button className="pill-button" type="button" onClick={() => setReviewOpen(true)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>
+                  {ownRating != null ? <Stars value={ownRating} label={`${t.yourRating}: ${ownRating}/5`} /> : t.rateReview}
+                </button>
+                <button className="pill-button" type="button" onClick={() => setEditOpen(true)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4" /></svg>
+                  {t.edit}
+                </button>
+              </>
+            }
+          />
           {show.overview ? <p className="overview">{show.overview}</p> : null}
           {show.trailer ? <button className="text-button" type="button" onClick={() => setTrailerOpen(true)}>{t.trailer}</button> : null}
           {!show.matched ? <p className="muted">{t.unmatched}</p> : null}
@@ -190,10 +290,14 @@ export function SeriesPage() {
       <div>
         {current?.episodes.map((episode) => (
           <article className="episode" key={episode.id}>
-            {episode.stillPath ? <img className="still" src={imageUrl(episode.stillPath, "w780") ?? ""} alt="" /> : <div className="still" />}
+            <Link to={`/episodes/${episode.id}`} tabIndex={-1} aria-hidden="true">
+              {episode.stillPath ? <img className="still" src={imageUrl(episode.stillPath, "w780") ?? ""} alt="" /> : <div className="still" />}
+            </Link>
             <div>
-              <strong>{episode.episodeNumber > 0 ? `${episode.episodeNumber}. ${episode.title}` : episode.title}</strong>
-              {episode.overview ? <p className="muted">{episode.overview}</p> : null}
+              <Link className="episode-title" to={`/episodes/${episode.id}`}>
+                <strong>{episode.episodeNumber > 0 ? `${episode.episodeNumber}. ${episode.title}` : episode.title}</strong>
+              </Link>
+              {episode.overview ? <p className="muted episode-overview">{episode.overview}</p> : null}
               <small>{[formatRuntime(episode.runtime), formatDate(episode.airDate, locale)].filter(Boolean).join(" · ")}</small>
             </div>
             {episode.fileId ? <Link className="play" to={`/play/${episode.fileId}`}>{t.play}</Link> : null}
@@ -201,10 +305,24 @@ export function SeriesPage() {
         ))}
       </div>
       <Cast cast={show.cast} title={t.cast} />
+      <ReviewsSection ratings={external.ratings} reviews={reviews} onWrite={() => setReviewOpen(true)} />
       <Similar items={show.similar} title={t.similar} absent={t.absent} />
       {trailerOpen && show.trailer ? (
         <TrailerModal youtubeKey={show.trailer.key} name={show.trailer.name} closeLabel={t.close} openLabel={t.openYoutube} onClose={() => setTrailerOpen(false)} />
       ) : null}
+      {reviewOpen ? (
+        <ReviewDialog
+          title={show.title}
+          base={`/api/series/${show.id}`}
+          own={reviews?.own ?? null}
+          onClose={() => setReviewOpen(false)}
+          onSaved={(own) => {
+            setOwn(own);
+            setShow((value) => (value ? { ...value, userRating: own?.rating ?? null } : value));
+          }}
+        />
+      ) : null}
+      {editOpen ? <EditMovieDialog movie={show} onClose={() => setEditOpen(false)} onSaved={setShow} /> : null}
     </article>
   );
 }
@@ -335,6 +453,8 @@ function useImageStages(stages: (string | null)[][]) {
 
 function DossierHero(props: {
   title: string;
+  /** A line above the title, e.g. the series and season on an episode page. */
+  kicker?: ReactNode;
   edition?: string | null;
   tagline?: string | null;
   ratingsBar?: ReactNode;
@@ -376,6 +496,7 @@ function DossierHero(props: {
       <div className="dossier-grid">
         <Poster src={props.poster} alt="" />
         <div>
+          {props.kicker ? <p className="kicker">{props.kicker}</p> : null}
           <h1>
             {props.title} {props.year ? <span className="year">{props.year}</span> : null}
           </h1>

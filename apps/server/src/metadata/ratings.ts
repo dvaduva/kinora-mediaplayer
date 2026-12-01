@@ -134,18 +134,29 @@ export function parseRottenTomatoes(html: string, pageUrl: string): RottenTomato
   };
 }
 
-/** Rotten Tomatoes path ("m/the_matrix") from Wikidata, keyed by the IMDb id. */
-async function rtSlugFromWikidata(imdbId: string) {
+/** Which part of Rotten Tomatoes a title lives in: movies under "m/", series under "tv/". */
+export type RtKind = "movie" | "tv";
+
+function rtPrefix(kind: RtKind) {
+  return kind === "tv" ? "tv" : "m";
+}
+
+function isRtSlug(value: string, kind: RtKind) {
+  return (kind === "tv" ? /^tv\/[\w-]+$/ : /^m\/[\w-]+$/).test(value);
+}
+
+/** Rotten Tomatoes path ("m/the_matrix", "tv/severance") from Wikidata, keyed by the IMDb id. */
+async function rtSlugFromWikidata(imdbId: string, kind: RtKind) {
   const query = `SELECT ?rt WHERE { ?item wdt:P345 "${imdbId}"; wdt:P1258 ?rt } LIMIT 1`;
   const page = await fetchPage(`https://query.wikidata.org/sparql?query=${encodeURIComponent(query)}`, "application/sparql-results+json");
   if (!page) return null;
   const bindings = record(JSON.parse(page.body))?.results;
   const first = record(Array.isArray(record(bindings)?.bindings) ? (record(bindings)!.bindings as unknown[])[0] : null);
   const slug = text(record(first?.rt)?.value);
-  return slug && /^m\/[\w-]+$/.test(slug) ? slug : null;
+  return slug && isRtSlug(slug, kind) ? slug : null;
 }
 
-export function rtSlugGuesses(title: string, year: number | null) {
+export function rtSlugGuesses(title: string, year: number | null, kind: RtKind = "movie") {
   const base = title
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
@@ -155,14 +166,18 @@ export function rtSlugGuesses(title: string, year: number | null) {
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
   if (!base) return [];
-  const guesses = year ? [`m/${base}_${year}`, `m/${base}`] : [`m/${base}`];
+  const prefix = rtPrefix(kind);
+  // Series pages rarely carry the year; try the bare slug first for them.
+  const guesses = !year ? [`${prefix}/${base}`] : kind === "tv" ? [`${prefix}/${base}`, `${prefix}/${base}_${year}`] : [`${prefix}/${base}_${year}`, `${prefix}/${base}`];
   return [...new Set(guesses)];
 }
 
-/** Normalizes what a user types in the edit dialog: a full RT URL or a bare "m/…" path. */
-export function normalizeRtSlug(value: string) {
-  const trimmed = value.trim().replace(/^https?:\/\/(www\.)?rottentomatoes\.com\//i, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
-  return /^m\/[\w-]+$/.test(trimmed) ? trimmed : null;
+/** Normalizes what a user types in the edit dialog: a full RT URL or a bare "m/…" ("tv/…" for series) path. */
+export function normalizeRtSlug(value: string, kind: RtKind = "movie") {
+  let trimmed = value.trim().replace(/^https?:\/\/(www\.)?rottentomatoes\.com\//i, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
+  // A series link may point at one season ("tv/severance/s02"); the scorecard we read is the show's.
+  if (kind === "tv") trimmed = trimmed.replace(/^(tv\/[\w-]+)\/s\d+$/i, "$1");
+  return isRtSlug(trimmed, kind) ? trimmed : null;
 }
 
 async function loadRtPage(slug: string) {
@@ -172,6 +187,7 @@ async function loadRtPage(slug: string) {
 }
 
 interface RtLookup {
+  kind: RtKind;
   slugOverride: string | null;
   knownSlug: string | null;
   imdbId: string | null;
@@ -186,7 +202,7 @@ async function findRottenTomatoes(input: RtLookup) {
     if (known) return known;
   }
   if (input.imdbId) {
-    const slug = await rtSlugFromWikidata(input.imdbId).catch(() => null);
+    const slug = await rtSlugFromWikidata(input.imdbId, input.kind).catch(() => null);
     if (slug) {
       const page = await loadRtPage(slug);
       if (page) return page;
@@ -195,7 +211,7 @@ async function findRottenTomatoes(input: RtLookup) {
   // New releases are often missing from Wikidata; try the usual slug shapes and keep the one whose year agrees.
   const tried = new Set<string>();
   for (const title of input.titles) {
-    for (const slug of rtSlugGuesses(title, input.year)) {
+    for (const slug of rtSlugGuesses(title, input.year, input.kind)) {
       if (tried.has(slug) || tried.size >= 4) continue;
       tried.add(slug);
       const page = await loadRtPage(slug);
@@ -236,6 +252,7 @@ async function fetchOmdb(imdbId: string, key: string): Promise<OmdbResult | null
 }
 
 export interface RatingsInput {
+  kind: RtKind;
   imdbId: string | null;
   tmdbId: number | null;
   tmdbRating: number | null;
@@ -251,9 +268,9 @@ export interface RatingsResult {
   rtReviews: MovieReview[];
 }
 
-function slugFromUrl(url: string | null | undefined) {
+function slugFromUrl(url: string | null | undefined, kind: RtKind) {
   if (!url?.startsWith(RT_BASE)) return null;
-  return normalizeRtSlug(url);
+  return normalizeRtSlug(url, kind);
 }
 
 /** Looks up every external score; a source that fails keeps its previous value. */
@@ -263,8 +280,9 @@ export async function fetchExternalRatings(input: RatingsInput): Promise<Ratings
   const [omdb, rt] = await Promise.all([
     key && input.imdbId ? fetchOmdb(input.imdbId, key).catch(() => undefined) : Promise.resolve(null),
     findRottenTomatoes({
+      kind: input.kind,
       slugOverride: input.rtSlugOverride,
-      knownSlug: slugFromUrl(previous?.rottenTomatoes?.url),
+      knownSlug: slugFromUrl(previous?.rottenTomatoes?.url, input.kind),
       imdbId: input.imdbId,
       titles: [input.title, ...(input.originalTitle && input.originalTitle !== input.title ? [input.originalTitle] : [])],
       year: input.year,
@@ -307,7 +325,7 @@ export async function fetchExternalRatings(input: RatingsInput): Promise<Ratings
       imdb,
       rottenTomatoes,
       metacritic,
-      tmdb: input.tmdbId && input.tmdbRating ? { rating: input.tmdbRating, url: `https://www.themoviedb.org/movie/${input.tmdbId}` } : null,
+      tmdb: input.tmdbId && input.tmdbRating ? { rating: input.tmdbRating, url: `https://www.themoviedb.org/${input.kind}/${input.tmdbId}` } : null,
       fetchedAt: Date.now(),
       omdbMissing: !key,
       // A failed request keeps the previous verdict; only a fetched page can confirm or clear it.

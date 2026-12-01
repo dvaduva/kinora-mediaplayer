@@ -111,7 +111,7 @@ img { max-width: 100%; display: block; }
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--line);
-  padding: 8px 0;
+  padding: 8px 10px;
   border-radius: 0;
 }
 .search {
@@ -123,7 +123,7 @@ img { max-width: 100%; display: block; }
   align-items: center;
   gap: 8px;
   height: 40px;
-  padding: 0 4px 0 12px;
+  padding: 0 4px 0 16px;
   background: var(--raised);
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -136,7 +136,7 @@ img { max-width: 100%; display: block; }
   min-width: 0;
   background: transparent;
   border: 0;
-  padding: 0;
+  padding: 0 6px;
   color: var(--paper);
   outline: none;
 }
@@ -377,6 +377,25 @@ h2 + .scroll-rail { margin-top: 18px; }
   padding: 12px 0;
   border-top: 1px solid var(--line);
 }
+.episode-title { color: inherit; }
+.episode-title:hover strong { color: var(--brass); }
+/* The list shows a few lines; the full text is on the episode page. */
+.episode-overview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  margin: 6px 0;
+}
+.kicker { margin: 0 0 4px; color: var(--muted); }
+.kicker a { color: var(--brass); }
+.kicker a:hover { text-decoration: underline; }
+.episode-neighbours { display: flex; justify-content: space-between; gap: 16px; border-top: 1px solid var(--line); padding-top: 18px; }
+.episode-nav { display: grid; gap: 2px; max-width: 45%; }
+.episode-nav.next { text-align: right; margin-left: auto; }
+.episode-nav span { color: var(--paper); }
+.episode-nav:hover span { color: var(--brass); }
 .season-list button[aria-pressed="true"] { color: var(--brass); }
 .season-list button { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0; }
 .track-list { list-style: none; padding: 0; margin: 8px 0 0; }
@@ -1176,7 +1195,7 @@ a.rating-chip:hover strong { color: var(--brass); }
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
-  padding: 8px 0;
+  padding: 8px 10px;
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 15px;
 }
@@ -1574,7 +1593,7 @@ a.rating-chip:hover strong { color: var(--brass); }
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
-  padding: 8px 0;
+  padding: 8px 10px;
 }
 .rule-row .rule-value { flex: 1; font-family: inherit; font-size: inherit; }
 .rule-row select:focus, .rule-row .rule-value:focus { outline: none; border-bottom-color: var(--brass); }
@@ -1766,7 +1785,7 @@ a.rating-chip:hover strong { color: var(--brass); }
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
-  padding: 6px 0;
+  padding: 6px 10px;
   font: inherit;
   color: inherit;
 }
@@ -1933,4 +1952,17 @@ a.rating-chip:hover strong { color: var(--brass); }
 @media (max-width: 760px) {
   .selection-bar { bottom: 8px; padding: 10px 12px; }
   .rename-list input { font-size: 24px; }
+}
+
+/* Selects draw their own chevron so it sits clear of the right edge. Listed with the
+   component selectors so their `background` shorthands don't wipe the image. */
+select, .field select, .sort-control select, .rule-row select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23b8b0a2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 11px 8px;
+  padding-right: 34px;
+  cursor: pointer;
 }

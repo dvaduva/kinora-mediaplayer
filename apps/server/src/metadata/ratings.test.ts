@@ -46,6 +46,7 @@ test("slug guesses follow Rotten Tomatoes naming", () => {
   assert.deepEqual(rtSlugGuesses("The Weight", 2026), ["m/the_weight_2026", "m/the_weight"]);
   assert.deepEqual(rtSlugGuesses("Amélie & Friends: Part II", null), ["m/amelie_and_friends_part_ii"]);
   assert.deepEqual(rtSlugGuesses("???", 2020), []);
+  assert.deepEqual(rtSlugGuesses("House of the Dragon", 2022, "tv"), ["tv/house_of_the_dragon", "tv/house_of_the_dragon_2022"]);
 });
 
 test("normalizes typed Rotten Tomatoes links", () => {
@@ -53,6 +54,9 @@ test("normalizes typed Rotten Tomatoes links", () => {
   assert.equal(normalizeRtSlug("m/matrix?ref=x"), "m/matrix");
   assert.equal(normalizeRtSlug("https://example.com/m/matrix"), null);
   assert.equal(normalizeRtSlug("tv/severance"), null);
+  assert.equal(normalizeRtSlug("https://www.rottentomatoes.com/tv/severance/s02", "tv"), "tv/severance");
+  assert.equal(normalizeRtSlug("tv/severance", "tv"), "tv/severance");
+  assert.equal(normalizeRtSlug("m/matrix", "tv"), null);
 });
 
 test("decodes entities and strips tags", () => {

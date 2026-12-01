@@ -4,11 +4,11 @@ import type {
   ExternalRatings,
   MovieArtwork,
   MovieDetail,
-  MovieEdit,
-  MovieEditField,
   MovieReview,
   MovieReviews,
   OwnReview,
+  SeriesDetail,
+  TitleEditField,
   TmdbCandidate,
 } from "@kinora/shared";
 import { api, formatDate, imageUrl, type Locale } from "@kinora/client";
@@ -171,14 +171,17 @@ function RatingChip(props: { href: string | null; title: string; children: React
   );
 }
 
-export function useExternalRatings(movie: MovieDetail | null) {
+/** The ids that drive the outside-ratings lookup, shared by movies and series. */
+type RatedTitle = { imdbId: string | null; tmdbId: number | null; rating: number | null; rtSlug: string | null };
+
+/** `base` is the title's API path: `/api/movies/:id` or `/api/series/:id`. */
+export function useExternalRatings(title: RatedTitle | null, base: string | undefined) {
   const [ratings, setRatings] = useState<ExternalRatings | null>(null);
   const [loading, setLoading] = useState(false);
-  const id = movie?.id;
   const load = (refresh: boolean) => {
-    if (!id) return;
+    if (!base) return;
     setLoading(true);
-    api<ExternalRatings>(`/api/movies/${id}/ratings${refresh ? "?refresh=1" : ""}`)
+    api<ExternalRatings>(`${base}/ratings${refresh ? "?refresh=1" : ""}`)
       .then(setRatings)
       .catch(() => undefined)
       .finally(() => setLoading(false));
@@ -188,16 +191,16 @@ export function useExternalRatings(movie: MovieDetail | null) {
     setRatings(null);
     load(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, movie?.imdbId, movie?.rtSlug, movie?.tmdbId]);
+  }, [base, title?.imdbId, title?.rtSlug, title?.tmdbId]);
   return { ratings, loading, refresh: () => load(true) };
 }
 
-export function RatingsBar(props: { movie: MovieDetail; ratings: ExternalRatings | null; loading: boolean; onRefresh: () => void; actions?: ReactNode }) {
+export function RatingsBar(props: { movie: RatedTitle; kind?: "movie" | "tv"; ratings: ExternalRatings | null; loading: boolean; onRefresh: () => void; actions?: ReactNode }) {
   const { t, locale } = useLocale();
   const { movie, ratings } = props;
   const number = new Intl.NumberFormat(locale === "ro" ? "ro-RO" : "en-US");
   const imdbUrl = movie.imdbId ? `https://www.imdb.com/title/${movie.imdbId}/` : null;
-  const tmdbUrl = movie.tmdbId ? `https://www.themoviedb.org/movie/${movie.tmdbId}` : null;
+  const tmdbUrl = movie.tmdbId ? `https://www.themoviedb.org/${props.kind ?? "movie"}/${movie.tmdbId}` : null;
   const rt = ratings?.rottenTomatoes ?? null;
   const tmdbRating = ratings?.tmdb?.rating ?? movie.rating;
   return (
@@ -317,7 +320,6 @@ function ReviewDetail(props: { review: MovieReview; onClose: () => void; onEdit?
 }
 
 export function ReviewsSection(props: {
-  movie: MovieDetail;
   ratings: ExternalRatings | null;
   reviews: MovieReviews | null;
   onWrite: () => void;
@@ -365,23 +367,24 @@ export function ReviewsSection(props: {
   );
 }
 
-export function useMovieReviews(movieId: string | undefined, reloadKey = "") {
+/** `base` is the title's API path: `/api/movies/:id` or `/api/series/:id`. */
+export function useMovieReviews(base: string | undefined, reloadKey = "") {
   const [reviews, setReviews] = useState<MovieReviews | null>(null);
   const shownFor = useRef<string | undefined>(undefined);
   useEffect(() => {
     // Keep the current list on screen while the same movie's reviews are re-read.
-    if (shownFor.current !== movieId) setReviews(null);
-    shownFor.current = movieId;
-    if (!movieId) return;
-    api<MovieReviews>(`/api/movies/${movieId}/reviews`).then(setReviews).catch(() => setReviews({ own: null, reviews: [] }));
-  }, [movieId, reloadKey]);
+    if (shownFor.current !== base) setReviews(null);
+    shownFor.current = base;
+    if (!base) return;
+    api<MovieReviews>(`${base}/reviews`).then(setReviews).catch(() => setReviews({ own: null, reviews: [] }));
+  }, [base, reloadKey]);
   const setOwn = (own: OwnReview | null) => setReviews((current) => ({ own, reviews: current?.reviews ?? [] }));
   return { reviews, setOwn };
 }
 
 // ---------- Rate & review dialog ----------
 
-export function ReviewDialog(props: { movie: MovieDetail; own: OwnReview | null; onClose: () => void; onSaved: (own: OwnReview | null) => void }) {
+export function ReviewDialog(props: { title: string; base: string; own: OwnReview | null; onClose: () => void; onSaved: (own: OwnReview | null) => void }) {
   const { t } = useLocale();
   const [rating, setRating] = useState<number | null>(props.own?.rating ?? null);
   const [body, setBody] = useState(props.own?.body ?? "");
@@ -391,7 +394,7 @@ export function ReviewDialog(props: { movie: MovieDetail; own: OwnReview | null;
     setSaving(true);
     setFailed(false);
     try {
-      const saved = await api<OwnReview>(`/api/movies/${props.movie.id}/review`, { method: "PUT", body: JSON.stringify(next) });
+      const saved = await api<OwnReview>(`${props.base}/review`, { method: "PUT", body: JSON.stringify(next) });
       props.onSaved(saved.rating == null && !saved.body ? null : saved);
       props.onClose();
     } catch {
@@ -402,9 +405,9 @@ export function ReviewDialog(props: { movie: MovieDetail; own: OwnReview | null;
   };
   const exists = Boolean(props.own && (props.own.rating != null || props.own.body));
   return (
-    <Dialog label={props.movie.title} onClose={props.onClose} className="rate-dialog">
+    <Dialog label={props.title} onClose={props.onClose} className="rate-dialog">
       <CloseButton onClick={props.onClose} />
-      <h2 className="dialog-title">{props.movie.title}</h2>
+      <h2 className="dialog-title">{props.title}</h2>
       <h3>{t.yourRating}</h3>
       <div className="rate-stars">
         <StarInput value={rating} onChange={setRating} label={t.yourRating} />
@@ -428,7 +431,13 @@ export function ReviewDialog(props: { movie: MovieDetail; own: OwnReview | null;
 
 type EditTab = "general" | "tags" | "poster" | "background" | "info" | "match";
 
-function matchQuery(movie: MovieDetail) {
+type Editable = MovieDetail | SeriesDetail;
+
+function isMovie(item: Editable): item is MovieDetail {
+  return "versions" in item;
+}
+
+function matchQuery(movie: Editable) {
   return movie.year ? `${movie.title} ${movie.year}` : movie.title;
 }
 
@@ -451,29 +460,32 @@ interface Draft {
   genres: string[];
   directors: string[];
   writers: string[];
+  creators: string[];
   posterPath: string | null;
   backdropPath: string | null;
   imdbId: string;
   rtSlug: string;
 }
 
-function draftOf(movie: MovieDetail): Draft {
+function draftOf(item: Editable): Draft {
+  const movie = isMovie(item) ? item : null;
   return {
-    title: movie.title,
-    sortTitle: movie.sortTitle ?? "",
-    originalTitle: movie.originalTitle ?? "",
-    edition: movie.edition ?? "",
-    year: movie.year ? String(movie.year) : "",
-    releaseDate: movie.releaseDate ?? "",
-    tagline: movie.tagline ?? "",
-    overview: movie.overview ?? "",
-    genres: movie.genres,
-    directors: movie.directors,
-    writers: movie.writers,
-    posterPath: movie.posterPath,
-    backdropPath: movie.backdropPath,
-    imdbId: movie.imdbId ?? "",
-    rtSlug: movie.rtSlug ?? "",
+    title: item.title,
+    sortTitle: item.sortTitle ?? "",
+    originalTitle: item.originalTitle ?? "",
+    edition: movie?.edition ?? "",
+    year: item.year ? String(item.year) : "",
+    releaseDate: movie?.releaseDate ?? "",
+    tagline: movie?.tagline ?? "",
+    overview: item.overview ?? "",
+    genres: item.genres,
+    directors: movie?.directors ?? [],
+    writers: movie?.writers ?? [],
+    creators: isMovie(item) ? [] : item.creators,
+    posterPath: item.posterPath,
+    backdropPath: item.backdropPath,
+    imdbId: item.imdbId ?? "",
+    rtSlug: item.rtSlug ?? "",
   };
 }
 
@@ -481,10 +493,10 @@ function nullable(value: string) {
   return value.trim() || null;
 }
 
-/** Only the fields that differ from the movie, in the API's shape. */
-export function editPayload(movie: MovieDetail, draft: Draft, locked: Set<MovieEditField>): MovieEdit {
+/** Only the fields that differ from the movie or series, in the API's shape (fields a series lacks never differ). */
+export function editPayload(movie: Editable, draft: Draft, locked: Set<TitleEditField>) {
   const before = draftOf(movie);
-  const edit: MovieEdit = {};
+  const edit: Record<string, unknown> = {};
   const same = <K extends keyof Draft>(key: K) => JSON.stringify(before[key]) === JSON.stringify(draft[key]);
   if (!same("title")) edit.title = draft.title.trim();
   if (!same("sortTitle")) edit.sortTitle = nullable(draft.sortTitle);
@@ -497,12 +509,13 @@ export function editPayload(movie: MovieDetail, draft: Draft, locked: Set<MovieE
   if (!same("genres")) edit.genres = draft.genres;
   if (!same("directors")) edit.directors = draft.directors;
   if (!same("writers")) edit.writers = draft.writers;
+  if (!same("creators")) edit.creators = draft.creators;
   if (!same("posterPath")) edit.posterPath = draft.posterPath;
   if (!same("backdropPath")) edit.backdropPath = draft.backdropPath;
   if (!same("imdbId")) edit.imdbId = nullable(draft.imdbId);
   if (!same("rtSlug")) edit.rtSlug = nullable(draft.rtSlug);
   const lockList = [...locked].sort();
-  if (JSON.stringify(lockList) !== JSON.stringify([...movie.locked].sort())) edit.locked = lockList;
+  if (JSON.stringify(lockList) !== JSON.stringify([...(movie.locked as TitleEditField[])].sort())) edit.locked = lockList;
   return edit;
 }
 
@@ -525,7 +538,7 @@ function LockButton(props: { locked: boolean; onToggle: () => void }) {
   );
 }
 
-function EditRow(props: { label: string; field: MovieEditField; locked: Set<MovieEditField>; onLock: (field: MovieEditField) => void; help?: string; children: (id: string) => ReactNode }) {
+function EditRow(props: { label: string; field: TitleEditField; locked: Set<TitleEditField>; onLock: (field: TitleEditField) => void; help?: string; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
     <div className="edit-row">
@@ -601,12 +614,15 @@ function ArtworkPicker(props: { kind: "poster" | "backdrop"; options: ArtworkOpt
   );
 }
 
-export function EditMovieDialog(props: { movie: MovieDetail; onClose: () => void; onSaved: (movie: MovieDetail) => void }) {
+/** Plex-style editor for a movie or a series; `onSaved` gets the same kind of detail back. */
+export function EditMovieDialog<T extends Editable>(props: { movie: T; onClose: () => void; onSaved: (movie: T) => void }) {
   const { t } = useLocale();
-  const [movie, setMovie] = useState(props.movie);
+  const [movie, setMovie] = useState<T>(props.movie);
+  const series = !isMovie(props.movie);
+  const base = `${series ? "/api/series" : "/api/movies"}/${props.movie.id}`;
   const [tab, setTab] = useState<EditTab>("general");
   const [draft, setDraft] = useState<Draft>(() => draftOf(props.movie));
-  const [locked, setLocked] = useState<Set<MovieEditField>>(() => new Set(props.movie.locked));
+  const [locked, setLocked] = useState<Set<TitleEditField>>(() => new Set(props.movie.locked));
   const [artwork, setArtwork] = useState<MovieArtwork | null>(null);
   const [artworkFailed, setArtworkFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -621,15 +637,15 @@ export function EditMovieDialog(props: { movie: MovieDetail; onClose: () => void
 
   useEffect(() => {
     if ((tab !== "poster" && tab !== "background") || artwork || artworkFailed) return;
-    api<MovieArtwork>(`/api/movies/${movie.id}/artwork`).then(setArtwork).catch(() => setArtworkFailed(true));
-  }, [tab, artwork, artworkFailed, movie.id]);
+    api<MovieArtwork>(`${base}/artwork`).then(setArtwork).catch(() => setArtworkFailed(true));
+  }, [tab, artwork, artworkFailed, base]);
 
   // Like Plex: changing a field locks it so a later re-match does not undo the edit.
-  const set = <K extends keyof Draft & MovieEditField>(key: K, value: Draft[K]) => {
+  const set = <K extends keyof Draft & TitleEditField>(key: K, value: Draft[K]) => {
     setDraft((current) => ({ ...current, [key]: value }));
     setLocked((current) => new Set(current).add(key));
   };
-  const toggleLock = (field: MovieEditField) =>
+  const toggleLock = (field: TitleEditField) =>
     setLocked((current) => {
       const next = new Set(current);
       if (next.has(field)) next.delete(field);
@@ -637,7 +653,7 @@ export function EditMovieDialog(props: { movie: MovieDetail; onClose: () => void
       return next;
     });
 
-  const applyMatched = (updated: MovieDetail) => {
+  const applyMatched = (updated: T) => {
     setMovie(updated);
     setDraft(draftOf(updated));
     setLocked(new Set(updated.locked));
@@ -659,7 +675,7 @@ export function EditMovieDialog(props: { movie: MovieDetail; onClose: () => void
       const year = draft.year.trim() ? Number(draft.year) : movie.year;
       const result = await api<{ results: TmdbCandidate[] }>("/api/tmdb/search", {
         method: "POST",
-        body: JSON.stringify({ kind: "movie", query, year }),
+        body: JSON.stringify({ kind: series ? "series" : "movie", query, year }),
       });
       setCandidates(result.results);
       setSearched(true);
@@ -677,7 +693,7 @@ export function EditMovieDialog(props: { movie: MovieDetail; onClose: () => void
     setMatchNote(null);
     setChoosing(tmdbId);
     try {
-      const updated = await api<MovieDetail>(`/api/movies/${movie.id}/match`, {
+      const updated = await api<T>(`${base}/match`, {
         method: "POST",
         body: JSON.stringify({ tmdbId }),
       });
@@ -699,7 +715,7 @@ export function EditMovieDialog(props: { movie: MovieDetail; onClose: () => void
     setSaving(true);
     setError(null);
     try {
-      const updated = await api<MovieDetail>(`/api/movies/${movie.id}`, { method: "PUT", body: JSON.stringify(payload) });
+      const updated = await api<T>(base, { method: "PUT", body: JSON.stringify(payload) });
       props.onSaved(updated);
       props.onClose();
     } catch (reason) {
@@ -742,20 +758,26 @@ export function EditMovieDialog(props: { movie: MovieDetail; onClose: () => void
               <EditRow label={t.fieldTitle} field="title" {...row}>{(id) => <input id={id} value={draft.title} onChange={(event) => set("title", event.target.value)} required />}</EditRow>
               <EditRow label={t.fieldSortTitle} field="sortTitle" {...row}>{(id) => <input id={id} value={draft.sortTitle} placeholder={draft.title} onChange={(event) => set("sortTitle", event.target.value)} />}</EditRow>
               <EditRow label={t.fieldOriginalTitle} field="originalTitle" {...row}>{(id) => <input id={id} value={draft.originalTitle} onChange={(event) => set("originalTitle", event.target.value)} />}</EditRow>
-              <EditRow label={t.fieldEdition} field="edition" help={t.fieldEditionHelp} {...row}>{(id) => <input id={id} value={draft.edition} onChange={(event) => set("edition", event.target.value)} />}</EditRow>
+              {series ? null : <EditRow label={t.fieldEdition} field="edition" help={t.fieldEditionHelp} {...row}>{(id) => <input id={id} value={draft.edition} onChange={(event) => set("edition", event.target.value)} />}</EditRow>}
               <div className="edit-pair">
                 <EditRow label={t.fieldYear} field="year" {...row}>{(id) => <input id={id} inputMode="numeric" pattern="\d{4}" maxLength={4} value={draft.year} onChange={(event) => set("year", event.target.value.replace(/\D/g, ""))} />}</EditRow>
-                <EditRow label={t.fieldReleaseDate} field="releaseDate" {...row}>{(id) => <input id={id} type="date" value={draft.releaseDate} onChange={(event) => set("releaseDate", event.target.value)} />}</EditRow>
+                {series ? null : <EditRow label={t.fieldReleaseDate} field="releaseDate" {...row}>{(id) => <input id={id} type="date" value={draft.releaseDate} onChange={(event) => set("releaseDate", event.target.value)} />}</EditRow>}
               </div>
-              <EditRow label={t.fieldTagline} field="tagline" {...row}>{(id) => <input id={id} value={draft.tagline} onChange={(event) => set("tagline", event.target.value)} />}</EditRow>
+              {series ? null : <EditRow label={t.fieldTagline} field="tagline" {...row}>{(id) => <input id={id} value={draft.tagline} onChange={(event) => set("tagline", event.target.value)} />}</EditRow>}
               <EditRow label={t.fieldOverview} field="overview" {...row}>{(id) => <textarea id={id} rows={6} value={draft.overview} onChange={(event) => set("overview", event.target.value)} />}</EditRow>
             </>
           ) : null}
           {tab === "tags" ? (
             <>
               <EditRow label={t.fieldGenres} field="genres" {...row}>{(id) => <TagInput id={id} values={draft.genres} onChange={(values) => set("genres", values)} />}</EditRow>
-              <EditRow label={t.fieldDirectors} field="directors" {...row}>{(id) => <TagInput id={id} values={draft.directors} onChange={(values) => set("directors", values)} />}</EditRow>
-              <EditRow label={t.fieldWriters} field="writers" {...row}>{(id) => <TagInput id={id} values={draft.writers} onChange={(values) => set("writers", values)} />}</EditRow>
+              {series ? (
+                <EditRow label={t.creators} field="creators" {...row}>{(id) => <TagInput id={id} values={draft.creators} onChange={(values) => set("creators", values)} />}</EditRow>
+              ) : (
+                <>
+                  <EditRow label={t.fieldDirectors} field="directors" {...row}>{(id) => <TagInput id={id} values={draft.directors} onChange={(values) => set("directors", values)} />}</EditRow>
+                  <EditRow label={t.fieldWriters} field="writers" {...row}>{(id) => <TagInput id={id} values={draft.writers} onChange={(values) => set("writers", values)} />}</EditRow>
+                </>
+              )}
             </>
           ) : null}
           {tab === "poster" ? (
@@ -779,7 +801,7 @@ export function EditMovieDialog(props: { movie: MovieDetail; onClose: () => void
           {tab === "info" ? (
             <>
               <EditRow label={t.fieldImdb} field="imdbId" {...row}>{(id) => <input id={id} value={draft.imdbId} placeholder="tt1234567" onChange={(event) => set("imdbId", event.target.value.trim())} />}</EditRow>
-              <EditRow label={t.fieldRt} field="rtSlug" help={t.fieldRtHelp} {...row}>{(id) => <input id={id} value={draft.rtSlug} placeholder="https://www.rottentomatoes.com/m/…" onChange={(event) => set("rtSlug", event.target.value)} />}</EditRow>
+              <EditRow label={t.fieldRt} field="rtSlug" help={t.fieldRtHelp} {...row}>{(id) => <input id={id} value={draft.rtSlug} placeholder={`https://www.rottentomatoes.com/${series ? "tv" : "m"}/…`} onChange={(event) => set("rtSlug", event.target.value)} />}</EditRow>
               <div className="edit-row">
                 <span>{t.fieldTmdb}</span>
                 <div className="edit-control readonly">{movie.tmdbId ?? "—"}</div>
